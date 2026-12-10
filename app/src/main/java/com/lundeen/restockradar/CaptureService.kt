@@ -1,0 +1,77 @@
+package com.lundeen.restockradar
+
+import android.app.Notification
+import android.content.Context
+import android.os.Bundle
+import android.service.notification.NotificationListenerService
+import android.service.notification.StatusBarNotification
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Android calls this whenever any app posts a notification (once Notification access is on).
+ * Capture mode only records notifications from the checked apps. It doesn't hide or change anything.
+ */
+class CaptureService : NotificationListenerService() {
+
+    override fun onNotificationPosted(sbn: StatusBarNotification) {
+        if (sbn.packageName == packageName) return
+        val store = CaptureStore(this)
+        store.noteSeen(sbn.packageName)
+        if (!store.isWatched(sbn.packageName)) return
+        runCatching { store.append(toJson(sbn).toString()) }
+    }
+
+    private fun toJson(sbn: StatusBarNotification): JSONObject {
+        val n = sbn.notification
+        return JSONObject().apply {
+            put("time", sbn.postTime)
+            put("package", sbn.packageName)
+            put("app", appLabel(this@CaptureService, sbn.packageName))
+            put("key", sbn.key)
+            put("id", sbn.id)
+            put("tag", sbn.tag ?: JSONObject.NULL)
+            put("channel", n.channelId ?: JSONObject.NULL)
+            put("category", n.category ?: JSONObject.NULL)
+            put("group", n.group ?: JSONObject.NULL)
+            put("isGroupSummary", (n.flags and Notification.FLAG_GROUP_SUMMARY) != 0)
+            put("hasTapAction", n.contentIntent != null)
+            put("actions", JSONArray((n.actions ?: emptyArray()).map { it.title?.toString() ?: "" }))
+            put("extras", bundleToJson(n.extras))
+        }
+    }
+}
+
+/** Turns a notification's extras (title, text, big text, message lines, ...) into JSON. Images are just noted. */
+fun bundleToJson(b: Bundle?): JSONObject {
+    val o = JSONObject()
+    if (b == null) return o
+    for (k in b.keySet()) {
+        @Suppress("DEPRECATION")
+        val v = runCatching { b.get(k) }.getOrNull() ?: continue
+        val j: Any = when (v) {
+            is CharSequence -> v.toString()
+            is Number, is Boolean -> v
+            is Bundle -> bundleToJson(v)
+            is Array<*> -> JSONArray(v.map { item ->
+                when (item) {
+                    null -> JSONObject.NULL
+                    is CharSequence -> item.toString()
+                    is Bundle -> bundleToJson(item)
+                    else -> "<" + item.javaClass.simpleName + ">"
+                }
+            })
+            else -> "<" + v.javaClass.simpleName + ">"
+        }
+        o.put(k, j)
+    }
+    return o
+}
+
+fun appLabel(ctx: Context, pkg: String): String = try {
+    val pm = ctx.packageManager
+    @Suppress("DEPRECATION")
+    pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+} catch (e: Exception) {
+    pkg
+}
