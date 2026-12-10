@@ -46,6 +46,17 @@ class CaptureStore(private val context: Context) {
         logFile.appendText(line + "\n")
     }
 
+    /** Remembers recent (key, post time) pairs so the same notification isn't logged twice. */
+    fun alreadyCaptured(key: String, time: Long): Boolean =
+        (prefs.getStringSet("recentKeys", null) ?: emptySet()).contains("$key@$time")
+
+    @Synchronized
+    fun markCaptured(key: String, time: Long) {
+        val s = (prefs.getStringSet("recentKeys", null) ?: emptySet()).toMutableList()
+        s.add("$key@$time")
+        prefs.edit().putStringSet("recentKeys", s.takeLast(300).toSet()).apply()
+    }
+
     fun recent(n: Int): List<JSONObject> {
         if (!logFile.exists()) return emptyList()
         return logFile.readLines()

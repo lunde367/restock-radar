@@ -15,11 +15,30 @@ import org.json.JSONObject
 class CaptureService : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
+        capture(sbn, alreadyShowing = false)
+    }
+
+    /** When access is turned on (or the service restarts), also record what's already in the notification shade. */
+    override fun onListenerConnected() {
+        val store = CaptureStore(this)
+        val active = runCatching { activeNotifications }.getOrNull() ?: return
+        for (sbn in active) {
+            if (store.alreadyCaptured(sbn.key, sbn.postTime)) continue
+            capture(sbn, alreadyShowing = true)
+        }
+    }
+
+    private fun capture(sbn: StatusBarNotification, alreadyShowing: Boolean) {
         if (sbn.packageName == packageName) return
         val store = CaptureStore(this)
-        store.noteSeen(sbn.packageName)
+        if (!alreadyShowing) store.noteSeen(sbn.packageName)
         if (!store.isWatched(sbn.packageName)) return
-        runCatching { store.append(toJson(sbn).toString()) }
+        runCatching {
+            val o = toJson(sbn)
+            if (alreadyShowing) o.put("capturedFromShade", true)
+            store.append(o.toString())
+            store.markCaptured(sbn.key, sbn.postTime)
+        }
     }
 
     private fun toJson(sbn: StatusBarNotification): JSONObject {
