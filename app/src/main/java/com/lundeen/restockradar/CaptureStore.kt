@@ -17,7 +17,8 @@ class CaptureStore(private val context: Context) {
     fun watched(): Set<String> = prefs.getStringSet("watched", null) ?: DEFAULT_WATCHED
 
     fun isWatched(pkg: String): Boolean =
-        pkg in watched() || (pkg.contains("trackalacker", ignoreCase = true) && pkg !in unwatched())
+        pkg in watched() ||
+            ((pkg in DEFAULT_WATCHED || pkg.contains("trackalacker", ignoreCase = true)) && pkg !in unwatched())
 
     fun setWatched(pkg: String, on: Boolean) {
         val w = watched().toMutableSet()
@@ -72,11 +73,25 @@ class CaptureStore(private val context: Context) {
     }
 
     companion object {
-        /** Facebook, X and Reddit. TrackaLacker is picked up automatically by name. */
+        /** Facebook, X, Reddit and Discord. TrackaLacker is picked up automatically by name. */
         val DEFAULT_WATCHED = setOf(
             "com.facebook.katana",
             "com.twitter.android",
             "com.reddit.frontpage",
+            "com.discord",
         )
+
+        /**
+         * Apps where only some notifications are saved: the notification's text must mention this.
+         * Discord: only the DropNotify server, not your other chats.
+         */
+        val ONLY_IF_MENTIONS = mapOf(
+            "com.discord" to "dropnotify",
+        )
+
+        fun passesFilter(pkg: String, notificationJson: String): Boolean {
+            val need = ONLY_IF_MENTIONS[pkg] ?: return true
+            return notificationJson.contains(need, ignoreCase = true)
+        }
     }
 }

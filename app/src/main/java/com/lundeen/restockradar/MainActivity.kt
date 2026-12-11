@@ -52,7 +52,8 @@ class MainActivity : Activity() {
 
         heading("Apps to capture", 18f)
         body("Every app that has sent a notification since setup appears here, with its count. " +
-            "Check TrackaLacker, Facebook, X and Reddit. Only checked apps have their text saved.")
+            "Check TrackaLacker, Facebook, X, Reddit and Discord. Only checked apps have their text saved. " +
+            "For Discord, only notifications from the DropNotify server are saved.")
         val seen = store.seenCounts()
         val labels = (seen.keys + CaptureStore.DEFAULT_WATCHED).associateWith { appLabel(this, it) }
         for ((pkg, label) in labels.entries.sortedBy { it.value.lowercase() }) {

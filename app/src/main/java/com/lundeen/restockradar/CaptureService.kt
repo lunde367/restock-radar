@@ -35,6 +35,7 @@ class CaptureService : NotificationListenerService() {
         if (!store.isWatched(sbn.packageName)) return
         runCatching {
             val o = toJson(sbn)
+            if (!CaptureStore.passesFilter(sbn.packageName, o.toString())) return@runCatching
             if (alreadyShowing) o.put("capturedFromShade", true)
             store.append(o.toString())
             store.markCaptured(sbn.key, sbn.postTime)
