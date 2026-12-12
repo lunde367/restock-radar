@@ -162,10 +162,24 @@ class RulesTest {
         assertEquals(listOf("TrackaLacker", "Reddit"), outs[1].event.sources)
     }
 
-    @Test fun repeatsQuietFor6Hours() {
+    @Test fun repeatsQuietFor24Hours() {
         val post = "Pokemon Iono’s Bellibolt ex Premium Collection is in stock at Walmart for \$34.97 (MSRP) (originally \$49.97)"
-        val (_, outs) = run(reddit(post, min(0)), reddit(post, min(5 * 60)), reddit(post, min(5 * 60 + 7 * 60)))
-        assertEquals(listOf(Action.NEW_ALERT, Action.REPEAT, Action.NEW_ALERT), outs.map { it.action })
+        val (_, outs) = run(
+            reddit(post, min(0)),
+            reddit(post, min(5 * 60)),                 // reposted overnight: quiet
+            reddit(post.replace("34.97", "35.00"), min(23 * 60)),   // tiny price change: still quiet
+            reddit(post, min(23 * 60 + 25 * 60)),      // 25h after the last one: new alert
+        )
+        assertEquals(listOf(Action.NEW_ALERT, Action.REPEAT, Action.REPEAT, Action.NEW_ALERT), outs.map { it.action })
+    }
+
+    @Test fun cheaperPriceAlertsAgain() {
+        val (_, outs) = run(
+            reddit("Pokemon Cynthias Garchomp ex Premium Collection is in stock at Walmart for \$40.00 (MSRP)", min(0)),
+            reddit("Pokemon Cynthias Garchomp ex Premium Collection is in stock at Walmart for \$34.00 (MSRP)", min(60)),
+        )
+        assertEquals(listOf(Action.NEW_ALERT, Action.NEW_ALERT), outs.map { it.action })
+        assertTrue(outs[1].event.note.contains("was \$40"))
     }
 
     @Test fun discordAndXSameRestockMerge() {

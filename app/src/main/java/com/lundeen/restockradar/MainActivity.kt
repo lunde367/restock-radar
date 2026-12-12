@@ -197,7 +197,8 @@ class MainActivity : Activity() {
         listOf(
             "🚫  No eBay or TCGplayer",
             "💲  At most ${Rules.maxAbovePct.toInt()}% over MSRP",
-            "🔁  Repeats stay quiet for ${Rules.repeatQuietHours.toInt()} hours",
+            "🔁  Same product at the same store stays quiet for ${Rules.repeatQuietHours.toInt()} hours, " +
+                "unless it's ${Rules.priceDropPct.toInt()}%+ cheaper",
             "❓  Restocks with no price still alert",
             "⏰  Drawings, queues and drops alert in their own category",
         ).forEach { r.addView(text(it, 14f, textMain).pad(top = 8)) }

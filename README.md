@@ -8,7 +8,7 @@ Each notification from TrackaLacker, Reddit (r/PokemonRestocks), X (@PokemonRest
 
 - skipped if the store is eBay or TCGplayer, or the price is more than 10% over MSRP (your MSRP list first, otherwise the source's own label)
 - merged with the same restock reported by another app within 10 minutes (one alert, updated with every source)
-- kept quiet if the same product and store was reported in the last 6 hours
+- kept quiet if the same product and store was reported in the last 24 hours, unless it's at least 5% cheaper
 - sent as a ⏰ alert (its own notification category) if it's a drawing, queue or drop coming soon
 
 Rules live in `Engine.kt` (`Rules`), parsing in `Parser.kt`, and `RulesTest.kt` checks both against real notification formats.

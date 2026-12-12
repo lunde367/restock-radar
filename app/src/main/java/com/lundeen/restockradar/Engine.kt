@@ -7,7 +7,8 @@ import java.io.File
 /** Your rules. Change these to tweak what alerts you. */
 object Rules {
     var maxAbovePct = 10.0                    // alert only if price is at most this % over MSRP
-    var repeatQuietHours = 6.0                // same product + store again within this = no new alert
+    var repeatQuietHours = 24.0               // same product + store again within this = no new alert...
+    var priceDropPct = 5.0                    // ...unless it's at least this much cheaper than last time
     var mergeMinutes = 10.0                   // reports this close together count as one restock
     var alertWhenNoPrice = true               // DropNotify and Facebook rarely include a price
     val blockedStores = setOf("eBay", "TCGplayer")
@@ -114,7 +115,11 @@ class Engine(private val file: File?) {
                 p.time - it.lastSeen <= Rules.repeatQuietHours * 3_600_000 &&
                 sameStore(it.store, p.store) && similar(kw, it.keywords)
         }
-        if (match != null) {
+        val newTotal = p.price?.plus(p.shipping)
+        val oldTotal = match?.let { m -> m.price?.plus(m.shipping) }
+        val priceDrop = match != null && newTotal != null && oldTotal != null &&
+            newTotal <= oldTotal * (1 - Rules.priceDropPct / 100)
+        if (match != null && !priceDrop) {
             val newSource = p.source !in match.sources
             if (newSource) match.sources.add(p.source)
             if (match.link == null) match.link = p.link
@@ -131,7 +136,8 @@ class Engine(private val file: File?) {
             noPrice && !Rules.alertWhenNoPrice -> Status.HEADSUP
             else -> Status.ALERT
         }
-        val e = newEvent(p, kw, note, status, "")
+        val fullNote = if (priceDrop) "$note · ↓ was \$${fmt(oldTotal!!)}" else note
+        val e = newEvent(p, kw, fullNote, status, "")
         return Outcome(e, if (status == Status.ALERT) Action.NEW_ALERT else Action.NEW_HEADSUP)
     }
 
