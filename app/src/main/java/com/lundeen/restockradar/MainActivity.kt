@@ -58,11 +58,14 @@ class MainActivity : Activity() {
             addView(root)
         }
         setContentView(scroll)
-        ViewCompat.setOnApplyWindowInsetsListener(scroll) { _, insets ->
+        // Keep content out from under the clock/battery: pad the scroll view itself (content is clipped there)
+        ViewCompat.setOnApplyWindowInsetsListener(scroll) { v, insets ->
             val b = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            root.setPadding(dp(16), b.top + dp(16), dp(16), b.bottom + dp(32))
+            v.setPadding(0, b.top, 0, 0)
+            root.setPadding(dp(16), dp(16), dp(16), b.bottom + dp(32))
             insets
         }
+        window.decorView.setBackgroundColor(bg)
         Notifier.ensureChannels(this)
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -209,7 +212,7 @@ class MainActivity : Activity() {
         src.addView(text("Restock apps", 17f, textMain, bold = true))
         src.addView(text("Notifications seen since setup. Discord: DropNotify only. Facebook: Twin Cities group only.", 13f, textSub).pad(top = 4))
         for ((pkg, label) in restockApps.entries.sortedBy { it.value.lowercase() }) {
-            src.addView(switchRow(label, "${seen[pkg] ?: 0} notifications", store.isWatched(pkg)) { on -> store.setWatched(pkg, on) })
+            src.addView(switchRow(label, plural(seen[pkg] ?: 0, "notification"), store.isWatched(pkg)) { on -> store.setWatched(pkg, on) })
         }
         if (restockApps.keys.none { it.contains("trackalacker") }) {
             src.addView(text("TrackaLacker will appear here after its first alert.", 13f, amber).pad(top = 8))
@@ -222,7 +225,7 @@ class MainActivity : Activity() {
             if (showOtherApps) {
                 src.addView(text("Only turn these on if one of them posts restocks.", 12f, textSub).pad(top = 4))
                 for (pkg in others.sortedBy { appLabel(this, it).lowercase() }) {
-                    src.addView(switchRow(appLabel(this, pkg), "${seen[pkg] ?: 0} notifications", store.isWatched(pkg)) { on ->
+                    src.addView(switchRow(appLabel(this, pkg), plural(seen[pkg] ?: 0, "notification"), store.isWatched(pkg)) { on ->
                         store.setWatched(pkg, on)
                     })
                 }
@@ -242,6 +245,8 @@ class MainActivity : Activity() {
 
         root.addView(text("Version ${appVersion()}", 12f, textSub).apply { gravity = Gravity.CENTER; setPadding(0, dp(8), 0, 0) })
     }
+
+    private fun plural(n: Int, word: String) = "$n $word" + if (n == 1) "" else "s"
 
     private fun openAlertSettings() {
         startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))

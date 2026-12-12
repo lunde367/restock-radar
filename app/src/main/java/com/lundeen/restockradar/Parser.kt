@@ -65,7 +65,7 @@ object Parser {
         val product = text.split(Regex(""" (?:is )?(?:in stock for|available for pre-order at) """, IC))[0]
             .trim().trimEnd('…', '.', ' ')
         return Result.Ok(Parsed("TrackaLacker", if (preorder) Kind.PREORDER else Kind.RESTOCK,
-            canonStore(store), product, price(text), shipping(text), label(text), null, time))
+            canonStore(store), cleanName(product), price(text), shipping(text), label(text), null, time))
     }
 
     // ---- Reddit bot: "Pokemon X is in stock at Walmart for $34.97 (MSRP) (originally $49.97)"
@@ -76,7 +76,7 @@ object Parser {
         val m = Regex("""^(.+?) is (in stock|available for pre-order) at (.+?) for \$""", IC).find(text)
             ?: return Result.Skip("Reddit: chatter")
         val kind = if (m.groupValues[2].contains("pre", true)) Kind.PREORDER else Kind.RESTOCK
-        return Result.Ok(Parsed("Reddit", kind, canonStore(m.groupValues[3]), m.groupValues[1].trim(),
+        return Result.Ok(Parsed("Reddit", kind, canonStore(m.groupValues[3]), cleanName(m.groupValues[1]),
             price(text), shipping(text), label(text), null, time))
     }
 
@@ -94,12 +94,12 @@ object Parser {
                 .replace(Regex("""\s+N(\s+.*)?$"""), "")   // "... N GT Collectibles" = a marketplace seller
                 .trim()
             val store = findStore(channel) ?: findStore(sender)
-            return Result.Ok(Parsed("Discord", Kind.RESTOCK, store, product,
+            return Result.Ok(Parsed("Discord", Kind.RESTOCK, store, cleanName(product),
                 price(text), shipping(text), label(text), link(text), time))
         }
         val headline = text.lines().map { it.trim().trimStart('#', ' ').trim() }
             .firstOrNull { it.isNotEmpty() && !it.startsWith("@") } ?: text
-        return Result.Ok(Parsed("Discord", Kind.HEADSUP, findStore(text), headline,
+        return Result.Ok(Parsed("Discord", Kind.HEADSUP, findStore(text), shortName(headline),
             null, 0.0, null, link(text), time))
     }
 
@@ -113,10 +113,10 @@ object Parser {
         val l = headline.lowercase()
         val later = listOf("drawing", "queue", "closing soon", "dropping soon", "coming soon", "tomorrow",
             "tonight", "reminder", "expected").any { l.contains(it) }
-        val live = listOf(" up at", "live at", "live!", "in stock", "restock", "checking out", "available",
-            "back at", "dropped").any { l.contains(it) }
+        val live = listOf(" up at", "live at", "live!", "in stock", "in/out of stock", "still going", "restock",
+            "checking out", "available", "back at", "dropped").any { l.contains(it) }
         val kind = if (live && !later) Kind.RESTOCK else Kind.HEADSUP
-        return Result.Ok(Parsed("X", kind, findStore(headline), headline,
+        return Result.Ok(Parsed("X", kind, findStore(headline), shortName(headline),
             price(headline), shipping(text), label(text), link(text), time))
     }
 
@@ -130,6 +130,27 @@ object Parser {
     }
 
     // ---- helpers
+
+    /** "Pokemon - Trading Card Game Scarlet Violet - Prismatic Evolutions ETB" -> "Prismatic Evolutions ETB" */
+    fun cleanName(s: String): String {
+        var t = s.trim()
+        val prefixes = listOf(
+            Regex("""^pok[eé]mon\s*(-\s*)?(tcg|trading card games?)\s*:?\s*(-\s*)?""", IC),
+            Regex("""^(scarlet\s*(&|and)?\s*violet|sv)\s*-\s*""", IC),
+            Regex("""^pok[eé]mon\s+""", IC),
+            Regex("""^tcg\s*:?\s*""", IC),
+        )
+        repeat(3) { prefixes.forEach { t = t.replace(it, "").trim() } }
+        return t.ifEmpty { s.trim() }
+    }
+
+    /** A post headline cut down to what it's about: drops emoji and "... up at Macy's for any rewards!" */
+    fun shortName(s: String): String {
+        var t = s.replace(Regex("""[\x{1F000}-\x{1FAFF}\x{2600}-\x{27BF}\x{FE0F}\x{200D}]"""), "").trim()
+        t = t.replace(Regex("""\s+(up at|live at|now live|is live|checking out|still going|in stock at|back at|restocked at|available at)\b.*$""", IC), "")
+        t = t.trimEnd('!', '.', ' ', ':')
+        return cleanName(t).ifEmpty { s.trim() }
+    }
 
     fun clean(s: String): String = s.replace("⁨", "").replace("⁩", "")
         .replace("\\|", "|").replace(Regex("""[ \t]+"""), " ").trim()

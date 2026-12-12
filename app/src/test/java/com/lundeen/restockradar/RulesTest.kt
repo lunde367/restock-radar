@@ -45,7 +45,7 @@ class RulesTest {
     @Test fun trackaLackerInStock() {
         val p = ok(tl("IN STOCK at Walmart!", "Pokemon 30th Celebration Tin - 2 Ct in stock for \$74.99 (Above MSRP) • Affiliate"))
         assertEquals("Walmart", p.store)
-        assertEquals("Pokemon 30th Celebration Tin - 2 Ct", p.product)
+        assertEquals("30th Celebration Tin - 2 Ct", p.product)
         assertEquals(74.99, p.price!!, 0.001)
         assertEquals("Above MSRP", p.label)
     }
@@ -55,7 +55,7 @@ class RulesTest {
             "Pokemon 30th Celebration ETB and Booster Bundle… is available for pre-order at Costco for \$125.99 (MSRP) • Affiliate"))
         assertEquals(Kind.PREORDER, p.kind)
         assertEquals("Costco", p.store)
-        assertEquals("Pokemon 30th Celebration ETB and Booster Bundle", p.product)
+        assertEquals("30th Celebration ETB and Booster Bundle", p.product)
         val q = ok(tl("IN STOCK at eBay!", "Pokemon Flowing Fists Booster Display Box in stock for \$169.95 (~ MSRP) • Affiliate"))
         assertEquals("About MSRP", q.label)
         assertEquals("eBay", q.store)
@@ -87,7 +87,7 @@ class RulesTest {
         val p = ok(discord("walmart", "Walmart Alerts",
             "Pokemon Trading Card Games First Partner Illustration Collection Series 3 N GT Collectibles RESTOCKED ⁨@Walmart Alerts⁩"))
         assertEquals("Walmart", p.store)
-        assertEquals("Pokemon Trading Card Games First Partner Illustration Collection Series 3", p.product)
+        assertEquals("First Partner Illustration Collection Series 3", p.product)
         assertNull(p.price)
         val q = ok(discord("bestbuy", "Best Buy Alerts",
             "Pokemon - Trading Card Game Scarlet  Violet - Prismatic Evolutions Elite Trainer Box RESTOCKED ⁨@Bestbuy Alerts⁩"))
@@ -200,6 +200,25 @@ class RulesTest {
     @Test fun duplicateTrackaLackerPostsInSecondsAreOneAlert() {
         val text = "Pokemon 30th Celebration ETB and Booster Bundle… is available for pre-order at Costco for \$125.99 (MSRP) • Affiliate"
         val (_, outs) = run(tl("Available for pre-order!", text, min(0)), tl("Available for pre-order!", text, min(0) + 1500))
+        assertEquals(listOf(Action.NEW_ALERT, Action.REPEAT), outs.map { it.action })
+    }
+
+    @Test fun shorterNames() {
+        assertEquals("Prismatic Evolutions Elite Trainer Box",
+            Parser.cleanName("Pokemon - Trading Card Game Scarlet Violet - Prismatic Evolutions Elite Trainer Box"))
+        assertEquals("30th Celebration Binder Collection", Parser.cleanName("Pokemon TCG: 30th Celebration Binder Collection"))
+        assertEquals("Mega Evolution 5 Pitch Black 3 Pack Blister",
+            Parser.cleanName("Pokemon Trading Card Games Mega Evolution 5 Pitch Black 3 Pack Blister"))
+        assertEquals("30th Celebration Figure Collection & Delta Reign ETB",
+            Parser.shortName("30th Celebration Figure Collection & Delta Reign ETB up at Macy's for any Star Money Rewards or Gift Cards! 🎉"))
+        assertEquals("POTENTIAL TARGET DROP TONIGHT", Parser.shortName("🎯 POTENTIAL TARGET DROP TONIGHT"))
+    }
+
+    @Test fun macysFollowUpIsARepeat() {
+        val (_, outs) = run(
+            x("30th Celebration Figure Collection & Delta Reign ETB up at Macy's for any Star Money Rewards or Gift Cards! 🎉\n\nbuff.ly/ojo43e6", min(0)),
+            x("30th Celebration Figure Collections and Delta Reign ETB Still Going In/Out of Stock at Macys! 🎉\n\nbuff.ly/VUjvtMA", min(47)),
+        )
         assertEquals(listOf(Action.NEW_ALERT, Action.REPEAT), outs.map { it.action })
     }
 }
