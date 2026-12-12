@@ -141,6 +141,8 @@ object Parser {
             Regex("""^tcg\s*:?\s*""", IC),
         )
         repeat(3) { prefixes.forEach { t = t.replace(it, "").trim() } }
+        t = t.replace(Regex("""elite\s+trainer\s+box(es)?""", IC), "ETB")
+            .replace(Regex("""ultra[\s-]*premium\s+collection""", IC), "UPC")
         return t.ifEmpty { s.trim() }
     }
 

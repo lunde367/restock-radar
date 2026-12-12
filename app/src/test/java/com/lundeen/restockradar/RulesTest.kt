@@ -204,8 +204,9 @@ class RulesTest {
     }
 
     @Test fun shorterNames() {
-        assertEquals("Prismatic Evolutions Elite Trainer Box",
+        assertEquals("Prismatic Evolutions ETB",
             Parser.cleanName("Pokemon - Trading Card Game Scarlet Violet - Prismatic Evolutions Elite Trainer Box"))
+        assertEquals("30th Celebration UPC - Day", Parser.cleanName("30th Celebration Ultra-Premium Collection - Day"))
         assertEquals("30th Celebration Binder Collection", Parser.cleanName("Pokemon TCG: 30th Celebration Binder Collection"))
         assertEquals("Mega Evolution 5 Pitch Black 3 Pack Blister",
             Parser.cleanName("Pokemon Trading Card Games Mega Evolution 5 Pitch Black 3 Pack Blister"))
