@@ -70,7 +70,7 @@ class MainActivity : Activity() {
         heading("Restocks", 22f)
         body("Your rules: no eBay or TCGplayer · at most ${Rules.maxAbovePct.toInt()}% over MSRP · " +
             "repeats stay quiet for ${Rules.repeatQuietHours.toInt()} hours · no-price restocks still alert · " +
-            "drawings and drops-coming-soon are quiet heads-ups.")
+            "drawings, queues and drops coming soon alert as ⏰.")
         button("Test rules on capture log") { replay(store) }
         val feed = Engine.get(this).recent(60)
         if (feed.isEmpty()) body("No restocks yet. New ones appear here as the apps report them.")
@@ -158,7 +158,7 @@ class MainActivity : Activity() {
                     val out = engine.process(r.p)
                     val k = when (out.action) {
                         Action.NEW_ALERT -> "🔥 alert"
-                        Action.NEW_HEADSUP -> "⏰ quiet heads-up"
+                        Action.NEW_HEADSUP -> "⏰ drawing / queue / drop alert"
                         Action.MERGED -> "merged into an alert (no buzz)"
                         Action.REPEAT -> "repeat within ${Rules.repeatQuietHours.toInt()}h (no buzz)"
                         Action.SKIPPED -> "skipped: " + out.event.reason.replace(Regex("""\d+% above.*"""), "too far over MSRP")

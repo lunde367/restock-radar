@@ -15,7 +15,8 @@ import java.util.concurrent.ConcurrentHashMap
 /** Posts Restock Radar's own notifications: one per restock, updated as more apps report it. */
 object Notifier {
     const val CH_ALERT = "restocks"
-    const val CH_HEADSUP = "headsups"
+    const val CH_HEADSUP = "drops"          // drawings, queues, drops coming soon (alerts too)
+    private const val OLD_HEADSUP = "headsups"     // the old quiet version
 
     fun ensureChannels(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
@@ -23,21 +24,23 @@ object Notifier {
             description = "One alert per restock that passes your rules"
             enableVibration(true)
         })
-        nm.createNotificationChannel(NotificationChannel(CH_HEADSUP, "Heads-ups", NotificationManager.IMPORTANCE_LOW).apply {
-            description = "Drawings, queues and drops coming soon (quiet)"
+        nm.createNotificationChannel(NotificationChannel(CH_HEADSUP, "Drawings, queues & drops", NotificationManager.IMPORTANCE_HIGH).apply {
+            description = "Drawings opening or closing, queues and drops coming soon"
+            enableVibration(true)
         })
+        nm.deleteNotificationChannel(OLD_HEADSUP)
     }
 
     fun handle(ctx: Context, out: Outcome) {
         when (out.action) {
-            Action.NEW_ALERT -> show(ctx, out.event, loud = true)
-            Action.NEW_HEADSUP -> show(ctx, out.event, loud = false)
-            Action.MERGED -> show(ctx, out.event, loud = out.event.status == Status.ALERT)  // update, won't re-buzz
+            Action.NEW_ALERT, Action.NEW_HEADSUP -> show(ctx, out.event)
+            Action.MERGED -> show(ctx, out.event)   // update with the new source; won't buzz again
             Action.REPEAT, Action.SKIPPED -> Unit
         }
     }
 
-    private fun show(ctx: Context, e: Event, loud: Boolean) {
+    private fun show(ctx: Context, e: Event) {
+        val headsUp = e.kind == Kind.HEADSUP
         ensureChannels(ctx)
         val icon = when (e.kind) {
             Kind.PREORDER -> "📦"
@@ -54,7 +57,7 @@ object Notifier {
             Intent(ctx, OpenActivity::class.java).putExtra("eventId", e.id),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val n = NotificationCompat.Builder(ctx, if (loud) CH_ALERT else CH_HEADSUP)
+        val n = NotificationCompat.Builder(ctx, if (headsUp) CH_HEADSUP else CH_ALERT)
             .setSmallIcon(android.R.drawable.star_big_on)
             .setContentTitle(title)
             .setContentText(body)
@@ -63,7 +66,7 @@ object Notifier {
             .setShowWhen(true)
             .setOnlyAlertOnce(true)          // updates (more sources) don't buzz again
             .setAutoCancel(true)
-            .setCategory(if (loud) NotificationCompat.CATEGORY_EVENT else NotificationCompat.CATEGORY_STATUS)
+            .setCategory(if (headsUp) NotificationCompat.CATEGORY_REMINDER else NotificationCompat.CATEGORY_EVENT)
             .setContentIntent(tap)
             .build()
         try {

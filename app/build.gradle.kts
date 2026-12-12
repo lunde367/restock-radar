@@ -11,8 +11,8 @@ android {
         applicationId = "com.lundeen.restockradar"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "0.5-rules"
+        versionCode = 6
+        versionName = "0.6-rules"
     }
 
     // A fixed debug key, committed to the repo, so every test build installs over the last one.
