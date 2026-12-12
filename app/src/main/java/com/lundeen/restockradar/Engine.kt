@@ -87,8 +87,9 @@ class Engine(private val file: File?) {
     private var lastId = 0L
 
     init {
-        if (file != null && file.exists()) runCatching {
-            val arr = JSONArray(file.readText())
+        val f = file
+        if (f != null && f.exists()) runCatching {
+            val arr = JSONArray(f.readText())
             for (i in 0 until arr.length()) events.add(Event.fromJson(arr.getJSONObject(i)))
             lastId = events.maxOfOrNull { it.id } ?: 0L
         }
