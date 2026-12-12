@@ -10,7 +10,8 @@ import org.json.JSONObject
 
 /**
  * Android calls this whenever any app posts a notification (once Notification access is on).
- * Capture mode only records notifications from the checked apps. It doesn't hide or change anything.
+ * Saves notifications from the checked apps to the capture log, then sends restocks through your rules.
+ * It doesn't hide or change the original notifications yet.
  */
 class CaptureService : NotificationListenerService() {
 
@@ -39,7 +40,18 @@ class CaptureService : NotificationListenerService() {
             if (alreadyShowing) o.put("capturedFromShade", true)
             store.append(o.toString())
             store.markCaptured(sbn.key, sbn.postTime)
+            // Notifications that were already showing when access turned on are only logged, not alerted.
+            if (!alreadyShowing) process(o, sbn)
         }
+    }
+
+    /** Runs a new notification through the parser and your rules, then alerts if it passes. */
+    private fun process(o: JSONObject, sbn: StatusBarNotification) {
+        val r = Parser.parse(o)
+        if (r !is Parser.Result.Ok) return
+        val out = Engine.get(this).process(r.p)
+        if (out.action != Action.SKIPPED) TapTargets.offer(out.event.id, r.p.source, sbn.notification.contentIntent)
+        Notifier.handle(this, out)
     }
 
     private fun toJson(sbn: StatusBarNotification): JSONObject {

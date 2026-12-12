@@ -2,7 +2,18 @@
 
 An Android app that will merge Pokémon TCG restock notifications from TrackaLacker, Facebook, X and Reddit into one alert.
 
-## Stage 1: capture mode (this version)
+## Stage 2: rules and alerts (this version)
+
+Each notification from TrackaLacker, Reddit (r/PokemonRestocks), X (@PokemonRestocks), Discord (DropNotify) and the Twin Cities Facebook group is parsed into product, store, price and MSRP label, then:
+
+- skipped if the store is eBay or TCGplayer, or the price is more than 10% over MSRP (your MSRP list first, otherwise the source's own label)
+- merged with the same restock reported by another app within 10 minutes (one alert, updated with every source)
+- kept quiet if the same product and store was reported in the last 6 hours
+- sent as a quiet heads-up if it's a drawing, queue or drop coming soon
+
+Rules live in `Engine.kt` (`Rules`), parsing in `Parser.kt`, and `RulesTest.kt` checks both against real notification formats.
+
+## Stage 1: capture mode
 
 Records the notifications those apps send, so we can learn their exact wording before writing the parsing.
 
@@ -20,6 +31,6 @@ Every push to `main` builds a test APK with GitHub Actions and attaches it to th
 
 ## Planned stages
 
-1. Capture (this version)
-2. Parse product, store, price and MSRP label; filter; merge duplicates; one alert per restock
+1. Capture (done)
+2. Parse, filter, merge duplicates, one alert per restock (this version)
 3. Silence and dismiss the original notifications; rules screen (MSRP list, x%, stores, keywords)

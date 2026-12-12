@@ -5,6 +5,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentValues
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.MediaStore
 import android.graphics.Typeface
@@ -34,6 +35,12 @@ class MainActivity : Activity() {
             setPadding(dp(16), dp(24), dp(16), dp(32))
         }
         setContentView(ScrollView(this).apply { addView(root) })
+        Notifier.ensureChannels(this)
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
+        }
     }
 
     override fun onResume() {
@@ -46,14 +53,42 @@ class MainActivity : Activity() {
         val store = CaptureStore(this)
 
         heading("Restock Radar", 26f)
-        body("Capture mode: saves notifications from the checked apps so we can learn what they look like. " +
-            "It doesn't hide anything yet, and nothing leaves your phone unless you share the log.")
+        body("Watches TrackaLacker, Reddit, X, Discord (DropNotify) and Facebook, and sends one alert per restock " +
+            "that passes your rules. Nothing leaves your phone unless you share the log.")
 
         val granted = NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)
         heading(if (granted) "✅ Notification access is on" else "⚠️ Notification access is off", 18f)
         button(if (granted) "Notification access settings" else "Turn on notification access") {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         }
+        val canAlert = NotificationManagerCompat.from(this).areNotificationsEnabled()
+        heading(if (canAlert) "✅ Restock alerts are allowed" else "⚠️ Restock alerts are blocked", 18f)
+        button("Alert settings (sound, Do Not Disturb)") {
+            startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+        }
+
+        heading("Restocks", 22f)
+        body("Your rules: no eBay or TCGplayer · at most ${Rules.maxAbovePct.toInt()}% over MSRP · " +
+            "repeats stay quiet for ${Rules.repeatQuietHours.toInt()} hours · no-price restocks still alert · " +
+            "drawings and drops-coming-soon are quiet heads-ups.")
+        button("Test rules on capture log") { replay(store) }
+        val feed = Engine.get(this).recent(60)
+        if (feed.isEmpty()) body("No restocks yet. New ones appear here as the apps report them.")
+        val tf = SimpleDateFormat("EEE h:mm a", Locale.US)
+        for (e in feed) {
+            val line = eventLine(e, tf)
+            root.addView(TextView(this).apply {
+                text = line
+                textSize = 14f
+                setPadding(0, dp(6), 0, dp(10))
+                alpha = if (e.status == Status.SKIPPED) 0.45f else 1f
+                if (e.status != Status.SKIPPED) setOnClickListener {
+                    startActivity(Intent(this@MainActivity, OpenActivity::class.java).putExtra("eventId", e.id))
+                }
+            })
+        }
+
+        heading("Capture", 22f)
 
         heading("Apps to capture", 18f)
         body("Every app that has sent a notification since setup appears here, with its count. " +
@@ -89,6 +124,62 @@ class MainActivity : Activity() {
             val text = ex.optString("android.bigText").ifEmpty { ex.optString("android.text") }
             small("${fmt.format(Date(o.optLong("time")))} · ${o.optString("app")}\n$title\n$text")
         }
+    }
+
+    private fun eventLine(e: Event, tf: SimpleDateFormat): String {
+        val icon = when {
+            e.status == Status.SKIPPED -> "🔕"
+            e.kind == Kind.HEADSUP -> "⏰"
+            e.kind == Kind.PREORDER -> "📦"
+            e.kind == Kind.LOCAL -> "📍"
+            else -> "🔥"
+        }
+        val price = e.price?.let { "\$" + Engine.fmt(it) + if (e.shipping > 0) " + \$${Engine.fmt(e.shipping)} ship" else "" }
+        val detail = listOfNotNull(price, e.note.takeIf { it.isNotEmpty() }).joinToString(" · ")
+        val status = if (e.status == Status.SKIPPED) "skipped: ${e.reason}" else "via ${e.sources.joinToString(", ")}"
+        return "$icon ${e.store ?: "?"} · ${e.product}\n$detail\n${tf.format(Date(e.time))} · $status"
+    }
+
+    /** Runs every captured notification through the rules (no alerts sent) and shows what would have happened. */
+    private fun replay(store: CaptureStore) {
+        if (!store.logFile.exists()) {
+            Toast.makeText(this, "Nothing captured yet", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val engine = Engine(null)
+        val counts = linkedMapOf<String, Int>()
+        val lines = store.logFile.readLines()
+            .mapNotNull { runCatching { JSONObject(it) }.getOrNull() }
+            .sortedBy { it.optLong("time") }
+        for (o in lines) {
+            when (val r = Parser.parse(o)) {
+                is Parser.Result.Skip -> counts[r.reason] = (counts[r.reason] ?: 0) + 1
+                is Parser.Result.Ok -> {
+                    val out = engine.process(r.p)
+                    val k = when (out.action) {
+                        Action.NEW_ALERT -> "🔥 alert"
+                        Action.NEW_HEADSUP -> "⏰ quiet heads-up"
+                        Action.MERGED -> "merged into an alert (no buzz)"
+                        Action.REPEAT -> "repeat within ${Rules.repeatQuietHours.toInt()}h (no buzz)"
+                        Action.SKIPPED -> "skipped: " + out.event.reason.replace(Regex("""\d+% above.*"""), "too far over MSRP")
+                    }
+                    counts[k] = (counts[k] ?: 0) + 1
+                }
+            }
+        }
+        val tf = SimpleDateFormat("EEE h:mm a", Locale.US)
+        val alerts = engine.events.filter { it.status != Status.SKIPPED }
+        val text = buildString {
+            append("${lines.size} notifications →\n\n")
+            counts.entries.sortedByDescending { it.value }.forEach { append("${it.value} × ${it.key}\n") }
+            append("\nWhat you'd have been alerted about:\n\n")
+            alerts.forEach { append(eventLine(it, tf)).append("\n\n") }
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Rules test")
+            .setMessage(text)
+            .setPositiveButton("OK", null)
+            .show()
     }
 
     /** Copies the log to a .txt file, since some apps won't accept a .jsonl file. */

@@ -23,6 +23,9 @@ jobs:
         with:
           gradle-version: 8.14.3
 
+      - name: Test the parser and rules
+        run: gradle testDebugUnitTest
+
       - name: Build
         run: gradle assembleDebug
 
